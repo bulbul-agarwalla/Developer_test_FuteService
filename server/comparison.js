@@ -100,16 +100,18 @@ export function validate(expected, changes) {
   });
 }
 export async function compare(expected, oldText, newText, env) {
-  if (!env.OPENAI_API_KEY) return expected;
-  const baseUrl = (env.OPENAI_BASE_URL || "https://api.openai.com/v1").replace(
-    /\/+$/,
-    "",
-  );
+  const apiKey = env.OPENAI_API_KEY || env.NEON_AI_GATEWAY_TOKEN;
+  if (!apiKey) return expected;
+  const baseUrl = (
+    env.OPENAI_API_KEY
+      ? env.OPENAI_BASE_URL || "https://api.openai.com/v1"
+      : env.NEON_AI_GATEWAY_BASE_URL || "https://api.openai.com/v1"
+  ).replace(/\/+$/, "");
   const response = await fetch(baseUrl + "/chat/completions", {
     method: "POST",
     signal: AbortSignal.timeout(20000),
     headers: {
-      Authorization: "Bearer " + env.OPENAI_API_KEY,
+      Authorization: "Bearer " + apiKey,
       "Content-Type": "application/json",
     },
     body: JSON.stringify({

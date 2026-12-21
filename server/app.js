@@ -26,7 +26,11 @@ function limit(count) {
 export function createApp(db, env, analyze = compare) {
   const app = express();
   const live = env.NODE_ENV === "production";
-  const source = env.OPENAI_API_KEY ? "OpenAI" : "Offline rules";
+  const source = env.OPENAI_API_KEY
+    ? "OpenAI"
+    : env.NEON_AI_GATEWAY_TOKEN
+      ? "Neon AI Gateway"
+      : "Offline rules";
   const busy = new Set();
   app.disable("x-powered-by");
   app.use((req, res, next) => {
@@ -41,6 +45,22 @@ export function createApp(db, env, analyze = compare) {
     next();
   });
   app.use(express.json({ limit: "32kb" }));
+  app.get("/api/health", async (req, res) => {
+    await db.get("SELECT 1 AS ok");
+    res.json({
+      ok: true,
+      db: db.kind,
+      neon: {
+        branch: env.NEON_BRANCH || null,
+        auth: Boolean(env.NEON_AUTH_BASE_URL && env.NEON_AUTH_JWKS_URL),
+        aiGateway: Boolean(
+          env.NEON_AI_GATEWAY_BASE_URL && env.NEON_AI_GATEWAY_TOKEN,
+        ),
+        functions: Boolean(env.NEON_FUNCTION_HOST_SUFFIX),
+        realtime: Boolean(env.NEON_REALTIME_URL && env.NEON_REALTIME_SECRET),
+      },
+    });
+  });
   app.post("/api/login", limit(20), async (req, res) => {
     const { id, password } = req.body;
     const user =

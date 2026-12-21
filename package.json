@@ -1,0 +1,22 @@
+{
+  "name": "project-change-desk",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.14"
+  },
+  "scripts": {
+    "build": "vite build client --outDir ../dist --emptyOutDir",
+    "start": "node --env-file-if-exists=.env server/start.js",
+    "test": "node --test tests/*.test.js"
+  },
+  "dependencies": {
+    "@playwright/test": "^1.66.1",
+    "express": "^5.3.0",
+    "lucide-react": "^1.94.0",
+    "prettier": "^3.10.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "vite": "^8.4.5"
+  }
+}

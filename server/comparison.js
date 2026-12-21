@@ -132,6 +132,7 @@ export async function compare(expected, oldText, newText, env) {
     },
     body: JSON.stringify({
       model: env.OPENAI_MODEL || "gpt-4.1-mini",
+      temperature: 0,
       store: false,
       max_completion_tokens: 1500,
       messages: [
@@ -148,7 +149,10 @@ export async function compare(expected, oldText, newText, env) {
       },
     }),
   });
-  if (!response.ok) throw Error("OpenAI HTTP " + response.status);
+  if (!response.ok) {
+    const body = await response.text().catch(() => "");
+    throw Error("OpenAI HTTP " + response.status + (body ? " " + body.slice(0, 200) : ""));
+  }
   const data = await response.json();
   console.info("Comparison token usage", data.usage);
   return validate(

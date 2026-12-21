@@ -224,12 +224,7 @@ export function createApp(db, env, analyze = compare) {
         [JSON.stringify(changes), source, Number(id), p.id],
       );
     } catch (error) {
-      console.warn(
-        "Comparison failed",
-        id,
-        error.name,
-        error.message.startsWith("OpenAI HTTP") ? error.message : "",
-      );
+      console.warn("Comparison failed", id, error.name, error.message);
       await db.run("UPDATE versions SET error=? WHERE id=? AND project=?", [
         "Comparison failed. The revision is saved. A designer can retry.",
         Number(id),

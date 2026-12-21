@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { openDatabase } from "../server/database.js";
 import { createApp } from "../server/app.js";
 const env = { DEMO_PASSWORD: randomUUID() };
-const db = openDatabase(":memory:", env);
+const db = await openDatabase(":memory:", env);
 const server = createApp(db, env).listen(0, "127.0.0.1");
 await once(server, "listening");
 let browser;
@@ -64,5 +64,5 @@ try {
 } finally {
   await browser?.close();
   server.close();
-  db.close();
+  await db.close();
 }

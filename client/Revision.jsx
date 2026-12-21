@@ -1,7 +1,9 @@
 import React, { useState } from "react";
 import { ArrowRight, ArrowLeftRight, ChevronDown } from "lucide-react";
 const date = (value) =>
-  new Date(value.replace(" ", "T") + "Z").toLocaleString("en-GB", {
+  new Date(
+    value.includes("T") ? value : value.replace(" ", "T") + "Z",
+  ).toLocaleString("en-GB", {
     day: "numeric",
     month: "short",
     year: "numeric",

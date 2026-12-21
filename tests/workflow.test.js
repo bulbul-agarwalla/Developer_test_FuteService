@@ -14,12 +14,12 @@ const upload = (n) => ({
 });
 async function setup(t, analyze) {
   const env = { DEMO_PASSWORD: randomUUID() };
-  const db = openDatabase(":memory:", env);
+  const db = await openDatabase(":memory:", env);
   const server = createApp(db, env, analyze).listen(0, "127.0.0.1");
   await once(server, "listening");
-  t.after(() => {
+  t.after(async () => {
     server.close();
-    db.close();
+    await db.close();
   });
   return async (id) => {
     let cookie = "";

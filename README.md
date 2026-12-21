@@ -1,12 +1,44 @@
 # Project Change Desk
 
-A two-organisation review desk for synthetic real-estate briefs. Design uploads a version, a reviewer checks the evidence and decides on the whole revision, and Marketing and Sales see approved changes.
+A two-organisation review desk for synthetic real-estate briefs. Design uploads a baseline and revised project briefs (`.txt` or text-based `.pdf`), an AI-assisted comparison identifies structured changes with exact evidence lines, a Reviewer checks and decides on the whole revision, and Marketing and Sales receive alerts for approved changes.
 
-[Sign in](docs/login.png) · [Pending review](docs/review.png) · [Marketing alerts](docs/alerts.png)
+**Live demo:** https://developer-test-futeservice.onrender.com *(Render free tier may take ~50 seconds to wake after inactivity)*  
+**Health check:** https://developer-test-futeservice.onrender.com/api/health  
+**Backup screenshots:** [Sign in](docs/login.png) · [Pending review](docs/review.png) · [Marketing alerts](docs/alerts.png)
+
+## Tech stack
+
+- **Frontend:** React 19, Vite 8, Lucide React (`client/`)
+- **Backend:** Node.js (`>=24.14`, tested on Node 26), Express 5 (`server/`)
+- **Database:** Dual-mode — **Neon PostgreSQL** (`pg`, [server/schema.pg.sql](server/schema.pg.sql)) when `DATABASE_URL` is set, with **SQLite** (`node:sqlite`, [server/schema.sql](server/schema.sql)) fallback for local runs and automated tests
+- **Document parsing:** Plain UTF-8 `.txt` (up to 16 KB) and text-based `.pdf` extraction via `unpdf` (up to 512 KB)
+- **LLM comparison:** OpenAI-compatible Chat Completions adapter (`OPENAI_BASE_URL`), structured JSON output (`strict: true`, `temperature: 0`, `store: false`, 20s timeout) with deterministic diff validation
+- **Hosting:** Docker container on **Render** + managed **Neon PostgreSQL**
+
+## Architecture
+
+```text
+Browser (React / Vite SPA)
+  client/main.jsx -> Login / Desk -> UploadForm (2-box) / Revision (expandable diff)
+        |  same-origin JSON via client/api.js
+        v
+Express API (server/start.js -> server/app.js)
+  |-- Auth & sessions (salted scrypt + 8h HttpOnly/SameSite=Strict cookie)
+  |-- Tenant & role guard (/api/projects/:project scoped by req.user.org)
+  |-- Health endpoint (GET /api/health -> DB check + Neon config flags)
+  |-- Document & AI pipeline (server/comparison.js)
+  |     |-- TXT / PDF text extraction (unpdf) + strict line parser
+  |     |-- Deterministic diff() -> exact old/new values & evidence lines
+  |     |-- OpenAI-compatible LLM (department routing + suggested action)
+  |     `-- Fail-closed validate() guard (blocks hallucinated/omitted diffs)
+  `-- Database adapter (server/database.js)
+        |-- DATABASE_URL set  -> Neon PostgreSQL (server/schema.pg.sql)
+        `-- Local / tests     -> SQLite in DATA_DIR (server/schema.sql)
+```
 
 ## Run locally
 
-Use Node 26 (tested on 26.8.1) with npm. In a fresh checkout run the following. Skip the password generation line if you already have a configured .env file.
+Use Node `>=24.14` (tested on Node 26). In a fresh checkout:
 
 ```sh
 npm ci
@@ -15,74 +47,111 @@ npm run build
 npm start
 ```
 
-Open http://127.0.0.1:3000. Use the generated DEMO_PASSWORD from the ignored .env file for local accounts. Share individual hosted credentials through a secure channel. Never commit .env, database files or API keys. Rebuild after client edits and restart after server or environment changes. Use a fresh DATA_DIR to rehearse without altering saved history.
+Open `http://127.0.0.1:3000`. Use the generated `DEMO_PASSWORD` from your local `.env` file for local accounts (SQLite is used automatically if `DATABASE_URL` is unset). Rebuild after client edits and restart after server or `.env` changes.
 
-| Account ID | Access |
+Never commit `.env`, `.neon`, database files, passwords, or API keys.
+
+## Environment variables
+
+See [.env.example](.env.example) for the full template:
+
+| Variable | Purpose |
 | --- | --- |
-| alpha-designer | Upload and retry for Cedar Heights |
-| alpha-reviewer | Approve or reject Cedar Heights revisions |
-| alpha-marketing | Approved feed and Marketing alerts |
-| alpha-sales | Approved feed and Sales alerts |
-| beta-reviewer | Review Maple Court only |
-| beta-designer | Upload and retry for Maple Court |
+| `PORT` | HTTP listen port (default `3000`) |
+| `DATA_DIR` | Directory for local SQLite DB when `DATABASE_URL` is unset (default `data`) |
+| `DATABASE_URL` | PostgreSQL connection string (e.g. Neon). Enables Postgres mode automatically |
+| `OPENAI_API_KEY` | API key for the OpenAI-compatible Chat Completions endpoint |
+| `OPENAI_BASE_URL` | API base URL (default `https://api.openai.com/v1`; set `https://api.groq.com/openai/v1` for Groq) |
+| `OPENAI_MODEL` | Model name (default `gpt-4.1-mini`; live deployment uses `openai/gpt-oss-20b` on Groq) |
+| `NEON_AI_GATEWAY_TOKEN` / `NEON_AI_GATEWAY_BASE_URL` | Optional fallback AI endpoint if `OPENAI_API_KEY` is unset |
+| `DEMO_PASSWORD` | Local-only shared password (ignored when `NODE_ENV=production`) |
+| `ALPHA_DESIGNER_PASSWORD`, `ALPHA_REVIEWER_PASSWORD`, `ALPHA_MARKETING_PASSWORD`, `ALPHA_SALES_PASSWORD`, `BETA_REVIEWER_PASSWORD`, `BETA_DESIGNER_PASSWORD` | Individual account passwords required in production (minimum 12 characters each) |
+
+## Seeded accounts
+
+Passwords are injected via environment variables (shared privately for the hosted demo, never committed to Git).
+
+| Account ID | Organisation / Project | Access |
+| --- | --- | --- |
+| `alpha-designer` | Alpha / Cedar Heights (`A`) | Upload briefs and retry failed comparisons |
+| `alpha-reviewer` | Alpha / Cedar Heights (`A`) | Inspect diffs/evidence, approve or reject revisions |
+| `alpha-marketing` | Alpha / Cedar Heights (`A`) | Approved feed and Marketing alerts only |
+| `alpha-sales` | Alpha / Cedar Heights (`A`) | Approved feed and Sales alerts only |
+| `beta-reviewer` | Beta / Maple Court (`B`) | Review Maple Court only (`404` on Project `A`) |
+| `beta-designer` | Beta / Maple Court (`B`) | Upload and retry Maple Court briefs |
+
+## Sample documents
+
+- [samples/alpha-v1.txt](samples/alpha-v1.txt) — Cedar Heights baseline (`v1`)
+- [samples/alpha-v2.txt](samples/alpha-v2.txt) — Cedar Heights revision (`v2`: facade, clubhouse area, opening date changed)
+- [samples/alpha-v3.txt](samples/alpha-v3.txt) — Optional follow-up revision (`v3`: clubhouse area, apartment mix changed vs approved `v2`)
+- [samples/beta-v1.txt](samples/beta-v1.txt) — Maple Court baseline (`v1`, auto-seeded)
 
 ## Live walkthrough
 
-1. Open [schema.sql](server/schema.sql). Follow a request through [app.js](server/app.js). Sessions identify users. Every project route resolves the requested ID with the signed-in user's organisation before reading or writing versions.
-2. Sign in as alpha-designer. Upload [v1](samples/alpha-v1.txt), then [v2](samples/alpha-v2.txt). The first establishes a baseline outside the approved feed. Subsequent uploads compare against the latest approved version or baseline. Inspect all three differences and the unchanged apartment mix in the originals.
-3. Sign out and sign in as alpha-reviewer. Expand evidence, enter a comment and approve. Check History. Sign in as alpha-marketing and open Alerts for the facade and clubhouse. Alpha Sales gets the opening date. Refresh if another session made the decision.
-4. As beta-reviewer, open /api/projects/A directly on the same host. Expect 404. Project B already contains [its baseline](samples/beta-v1.txt). Demonstrate the designer's 403 with the first API test. For an interactive denial during a pending review, use the designer session's browser console with the version ID returned by /api/projects/A.
-   
-   ```js
-   const {versions} = await (await fetch('/api/projects/A')).json()
-   await fetch('/api/projects/A/versions/'+versions[0].id+'/decision', {
-     method:'POST', headers:{'Content-Type':'application/json'},
-     body:JSON.stringify({decision:'Approved',comment:'Permission check'})
-   })
-   ```
-5. For a live modification, add a status selector to the Versions list in client/Desk.jsx and check both approved and rejected rows. Walk through the deployment and recovery notes below.
+1. **Architecture & schema:** Open [server/schema.pg.sql](server/schema.pg.sql) (and [server/schema.sql](server/schema.sql)) and trace a request in [server/app.js](server/app.js). Every `/api/projects/:project` route resolves the project ID scoped by the signed-in user's organisation before reading or writing versions.
+2. **Upload & AI comparison (`alpha-designer`):** Use the two-box upload UI (`1 · BASELINE BRIEF`, `2 · UPDATED VERSION`) to upload `alpha-v1.txt` and `alpha-v2.txt` (or text-based PDFs). Review the 3 expandable change cards with `Inferred` badges and department tags.
+3. **Review & approve (`alpha-reviewer`):** Expand any row to inspect side-by-side `PREVIOUS · v1` vs `UPDATED · v2` evidence lines and the suggested action. Enter a comment and approve. Check **History**.
+4. **Department alerts:** Sign in as `alpha-marketing` (**Alerts** shows facade + clubhouse) and `alpha-sales` (**Alerts** shows opening date). Raw brief content and private review comments are stripped server-side for department roles.
+5. **Isolation & branding (`beta-reviewer`):** Notice the per-org slate-blue branding (`#1e4d7b` vs Alpha's `#116552`) loaded from `tenants` config in [server/database.js](server/database.js). Visit `/api/projects/A` directly — expect HTTP **`404`** (`{"error":"Project unavailable."}`).
+6. **Permission check (`alpha-designer`):** Attempting `POST /api/projects/A/versions/:id/decision` returns HTTP **`403`** (covered by automated test #1).
+7. **Live modification idea:** Add a status filter (`All / Baseline / Pending / Approved / Rejected`) to the **Versions** tab in [client/Desk.jsx](client/Desk.jsx).
 
-## Layout and invariants
+## Security & workflow invariants
 
-```text
-client/main.jsx → Login / Desk → Revision
-                       ↓ same-origin JSON via client/api.js
-server/start.js → app.js → database.js → SQLite in DATA_DIR
-                     ↓
-               comparison.js → OpenAI or offline rules
-```
+- **Tenant isolation:** Organisations, users, projects, versions, decisions, and alerts are linked by foreign keys. Cross-tenant requests return `404` so project existence is never leaked.
+- **Role enforcement:** Server derives roles from the database. Designers cannot approve (`403`); Reviewers cannot upload (`403`); Marketing/Sales only receive `status = 'Approved'` rows without raw `content` or reviewer `comment`.
+- **Auth & headers:** Passwords use salted `scrypt` with timing-safe comparison. Sessions are opaque random tokens stored server-side with 8-hour expiry, `HttpOnly`, `SameSite=Strict`, and `Secure` in production. Changing a password and restarting invalidates that user's sessions. `Content-Security-Policy`, `X-Content-Type-Options: nosniff`, `Cache-Control: no-store`, and `application/json` checks on `POST` are enabled.
+- **Immutable versions & atomic approvals:** Versions are never overwritten. A partial unique index (`single_pending`) permits only one pending revision per project. A conditional `UPDATE ... WHERE status='Pending' AND changes IS NOT NULL` inside a database transaction prevents double decisions and blocks uncompared approvals; alerts are inserted only on `Approved`.
+- **Multi-org reuse:** Onboarding a new organisation only requires adding an entry to the `tenants` array in [server/database.js](server/database.js) (name, project ID/title, roles, optional seed file, `branding.accent`, `branding.tagline`, and `approval.requireComment`). At enterprise scale, move tenant config into a database table with an audited admin service, managed identity, and versioned migrations.
 
-- Users and projects belong to organisations. The server derives roles from the database. Passwords use salted scrypt. Opaque random session cookies expire server-side after eight hours. They use HttpOnly and SameSite Strict, with Secure in production. POST requires JSON. No cross-origin access is enabled.
-- Original UTF-8 TXT content, filename, version, uploader and UTC time persist together. A partial unique index permits one pending revision per project. Rejections leave the current brief intact. A conditional update inside an immediate transaction writes one decision and, on approval, one alert per affected department. Departments cannot retrieve pending documents or private review comments.
-- The parser expects the supplied one-field-per-line templates, up to 16 KB. No PDF support. One review covers all fields so a partially approved document cannot become current. Only the supplied templates are supported. New project shapes require parser changes.
-- Add an entry to the tenants array in server/database.js with a unique project ID, organisation ID, display names and roles. Set passwords and restart. Beta uses the same routes and components. At scale move provisioning into an audited admin service, use tenant membership tables and managed identity, and replace startup seeding with migrations.
+## AI comparison, reliability & cost
 
-## Comparison and operations
-
-See [.env.example](.env.example) for variable names. PORT defaults to 3000 and DATA_DIR to data. Set OPENAI_API_KEY only on the server with the agreed restricted test key. OPENAI_MODEL defaults to gpt-4.1-mini. Without a key, the UI explicitly reports offline rules. A configured key sends both synthetic briefs to OpenAI with storage disabled. Never upload real documents.
-
-The [structured output](https://platform.openai.com/docs/guides/structured-outputs) must match the deterministic field diff exactly, including both evidence lines. Missing, duplicated or invented changes block approval. Department and action are suggestions that require human verification. API errors and the 20-second timeout preserve the pending record. Check server logs for the version and provider status, confirm connectivity, quota and model availability, then retry as Designer. There is no silent fallback. A crash before completion also leaves a retryable record.
-
-At illustrative [model rates](https://developers.openai.com/api/docs/models/gpt-4.1-mini) of $0.40 per million input tokens and $1.60 per million output tokens, 1,000 input and 500 output tokens cost approximately $0.0012 per comparison. Check usage logs and current pricing. Retries incur separate charges. The app caps output at 1,500 tokens and limits uploads plus retries to eight per designer per minute. Login attempts are limited per connection IP, which may be shared behind a proxy. Configure provider budget alerts and distributed quotas before scaling.
+- **Hybrid validation:** Deterministic parsing and `diff()` establish exact changed fields and evidence lines. The LLM proposes `department` and `action` using strict JSON Schema (`temperature: 0`, `store: false`, `max_completion_tokens: 1500`, 20-second timeout). Server-side `validate()` rejects missing, duplicated, altered, or invented items (**fail-closed**).
+- **Failure handling:** Provider errors, invalid JSON, or timeouts preserve the pending record and display a retry option for the Designer (no silent fallback to offline rules when an API key is configured). Upload + retry are rate-limited to 8 per minute per designer; login is limited to 20 per minute per IP.
+- **Approximate API cost:** At typical small-brief sizes (~400–1,000 input tokens, ~500–1,000 output tokens), costs are well under **$0.002 per comparison** on models like `gpt-4.1-mini` (~$0.40/M input, $1.60/M output). Live deployment currently uses **Groq** (`openai/gpt-oss-20b`) via the OpenAI-compatible `OPENAI_BASE_URL` setting. Retries incur separate requests; configure provider budget alerts and distributed rate limiting before production scale.
 
 ## Verification
 
 ```sh
-npm test
 npm run build
+npm test
 node tests/browser.js
 ```
 
-The API tests use ephemeral SQLite and loopback HTTP. The logged comparison failure is intentional. The browser test requires installed Google Chrome, uses a fresh in-memory database, regenerates the three screenshots and checks mobile overflow. Neither suite calls a live provider.
+`npm test` runs **5 automated tests** ([tests/workflow.test.js](tests/workflow.test.js)) against ephemeral in-memory SQLite and loopback HTTP:
+1. Tenant boundary, authentication, and server-side permission checks (`401` / `404` / `403` / `400`).
+2. AI timeout, retry, rejection, approval, department alert routing, and duplicate decision guard (`409`).
+3. Anti-hallucination `validate()` guard (fabricated evidence and omitted changes fail closed).
+4. OpenAI adapter strict JSON schema request and grounded response handling (mocked `fetch`).
+5. Text-based PDF upload extraction and per-org `branding` / `approval` config via `/api/me`.
 
-## Hosting and migration
+## Deployment
 
-Build with `docker build -t change-desk .`. Run one managed container behind HTTPS forwarding to port 3000. Mount a persistent writable volume at /data owned by UID 1000. Inject all six individual password variables listed in .env.example as distinct random secrets of at least 12 characters, plus the approved API key. Production ignores DEMO_PASSWORD. Changing a password and restarting invalidates that account's sessions. Keep the instance restricted to assessors. Probe / for HTTP 200 and /api/me for unauthenticated 401. Rehearse the flow and confirm persistence after restart.
+### Render (Docker) + Neon PostgreSQL
 
-For outages inspect container events, startup logs, volume permissions, disk space and endpoint health. Back up with SQLite's online backup facility and test restores. SQLite and in-process retry locks assume a single instance. Before horizontal scaling, port the SQL to PostgreSQL using identity keys, timestamptz, parameterized queries and versioned migrations. Preserve the partial unique index and transactional decision guard. Import tenants and users before projects, versions, decisions and alerts. Verify row counts and tenant denial tests. Add row-level security, a durable job queue, central throttling, monitored backups and audit retention.
+1. Create a **Neon** PostgreSQL database and copy its `DATABASE_URL` (`postgresql://...?sslmode=require`). Tables and seed records initialize automatically on startup from [server/schema.pg.sql](server/schema.pg.sql).
+2. Create a **Render Web Service** connected to this repository (branch `main`, Runtime: **Docker**, port `3000`). [Dockerfile](Dockerfile) builds the React bundle into `dist/` and runs the Express server as non-root `node` (UID `1000`).
+3. Configure environment variables (`NODE_ENV=production`, `PORT=3000`, `DATABASE_URL`, `OPENAI_BASE_URL`, `OPENAI_MODEL`, `OPENAI_API_KEY`, and all 6 individual `*_PASSWORD` variables — without surrounding quotes).
+4. Verify `GET /` (`200`), `GET /api/health` (`{"ok":true,"db":"postgres",...}`), and `GET /api/me` (`401`).
 
-## Submission status
+### Operational notes
 
-Codex generated the implementation, documentation, illustration and automated tests in approximately 0.13 hours of elapsed assistant work. Candidate preparation and live review time are separate and unrecorded. Dependencies include React, React DOM, Express, Lucide, Vite, Playwright and Prettier. See package-lock.json for pinned versions.
+- For outages, inspect Render deploy/runtime logs, Neon compute status, and `GET /api/health`.
+- Before horizontal scaling across multiple instances, move the in-memory `busy` comparison lock and rate-limit buckets to a shared store (e.g. Redis) or durable job queue, add versioned DB migrations, row-level security, centralized audit logging, and automated DB backup restore drills.
+- For single-instance SQLite Docker hosting instead of Postgres, omit `DATABASE_URL` and mount a writable persistent volume at `/data` owned by UID `1000`.
 
-Local build, API tests and Chrome demo passed using offline comparisons. The OpenAI adapter was tested with a mocked response only. No agreed key, cloud target or Git remote was supplied. Live API use, container build, hosted URL and remote repository remain unverified. The candidate must conduct the live demonstration.
+## Known limitations
+
+- Brief parsing supports the supplied single-field-per-line project templates (`.txt` up to 16 KB, text-based `.pdf` up to 512 KB). Scanned image-only PDFs (OCR) are not supported.
+- Only synthetic briefs should be uploaded.
+- Per-org `branding` and `approval` settings currently live in config (`tenants` in [server/database.js](server/database.js)) rather than a database-backed admin UI.
+- `docs/` backup screenshots were captured prior to the two-box upload and expandable diff UI refinements.
+- Render free tier sleeps after inactivity (~50s cold start).
+
+## Disclosures & submission status
+
+- **AI assistance:** AI coding assistants (`Codex` and `Antigravity`) were used for scaffolding, implementation, UI refinements, documentation, and tests, as reflected in Git history.
+- **Third-party packages:** `react`, `react-dom`, `express`, `lucide-react`, `pg`, `unpdf`, `@neon/config`, `@neon/env`, `vite`, `@playwright/test`, `prettier` (pinned in `package-lock.json`).
+- **Status:** Cloud app (Render), managed database (Neon PostgreSQL), live LLM comparison (Groq OpenAI-compatible API), tenant isolation (`404`), PDF + TXT uploads, per-org branding, `npm run build`, and `npm test` (5/5) are all verified.
+- **Candidate hours:** Stated separately in the submission email.

@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { ArrowRight, Eye, EyeOff, Building2 } from "lucide-react";
+import { ArrowRight, Eye, EyeOff, Building2, ShieldCheck, FileDiff, Bell } from "lucide-react";
 import { Brand } from "./Brand";
 import { api } from "./api";
 import { Architecture } from "./Architecture";
@@ -62,8 +62,25 @@ export function Login({ onLogin }) {
         </footer>
       </section>
       <aside>
-        <small>PROJECT A &nbsp; / &nbsp; ALPHA</small>
-        <h2>Cedar Heights</h2>
+        <div className="hero-copy">
+          <small>MULTI-ORG CHANGE CONTROL</small>
+          <h2>Every brief change, verified before launch.</h2>
+          <p>
+            One workspace for design revisions, evidence-backed diffs, reviewer
+            approvals, and department alerts.
+          </p>
+          <ul className="hero-pills">
+            <li>
+              <FileDiff /> Evidence-backed diffs
+            </li>
+            <li>
+              <ShieldCheck /> Tenant-isolated reviews
+            </li>
+            <li>
+              <Bell /> Department alerts
+            </li>
+          </ul>
+        </div>
         <Architecture />
       </aside>
     </main>

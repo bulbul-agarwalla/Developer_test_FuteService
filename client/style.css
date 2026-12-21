@@ -175,21 +175,74 @@ aside,
 }
 aside {
   border-radius: 20px;
-  padding: 7vh 4vw;
+  padding: 6vh 4vw;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  background-image:
+    radial-gradient(circle at 85% 15%, #efac7930 0%, transparent 45%),
+    linear-gradient(#3566540b 1px, transparent 1px),
+    linear-gradient(90deg, #3566540b 1px, transparent 1px);
+  background-size:
+    auto,
+    34px 34px,
+    34px 34px;
+}
+.hero-copy {
+  position: relative;
+  z-index: 1;
+  max-width: 470px;
 }
 aside h2 {
-  font-size: clamp(32px, 3.4vw, 60px);
-  letter-spacing: -2px;
-  font-weight: 500;
+  font-size: clamp(30px, 3vw, 48px);
+  line-height: 1.08;
+  letter-spacing: -1.6px;
+  font-weight: 600;
+  margin: 14px 0 14px;
+  color: #10322d;
 }
-aside svg,
+.hero-copy p {
+  font-size: 16px;
+  line-height: 1.55;
+  color: #36564f;
+  margin: 0 0 22px;
+}
+.hero-pills {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.hero-pills li {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  background: rgba(255, 255, 255, 0.78);
+  border: 1px solid #c3d7cd;
+  backdrop-filter: blur(6px);
+  color: #15463c;
+  font-size: 13px;
+  font-weight: 550;
+  padding: 7px 13px;
+  border-radius: 999px;
+}
+.hero-pills svg {
+  position: static;
+  width: 15px;
+  height: 15px;
+  max-height: none;
+  color: #116552;
+}
+aside > svg,
 .empty svg[viewBox="0 0 640 580"] {
   position: absolute;
   right: 0;
   bottom: 0;
-  max-height: 79%;
+  max-height: 58%;
 }
-aside svg {
+aside > svg {
   object-fit: cover;
 }
 header {

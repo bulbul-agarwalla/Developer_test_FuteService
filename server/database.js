@@ -10,6 +10,11 @@ export const tenants = [
     project: "A",
     title: "Cedar Heights",
     roles: ["Designer", "Reviewer", "Marketing", "Sales"],
+    branding: {
+      accent: "#116552",
+      tagline: "Cedar Heights Change Control",
+    },
+    approval: { requireComment: true },
   },
   {
     id: "beta",
@@ -18,6 +23,11 @@ export const tenants = [
     title: "Maple Court",
     roles: ["Reviewer", "Designer"],
     seed: "beta-v1.txt",
+    branding: {
+      accent: "#1e4d7b",
+      tagline: "Maple Court Change Control",
+    },
+    approval: { requireComment: true },
   },
 ];
 

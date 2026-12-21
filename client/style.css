@@ -56,11 +56,11 @@ h3 svg,
 }
 .primary,
 .brand span {
-  background: #116552;
+  background: var(--accent, #116552);
   color: white;
 }
 .primary:hover {
-  background: #084737;
+  filter: brightness(0.85);
 }
 .icon,
 .primary {
@@ -244,8 +244,8 @@ fieldset {
 }
 .tabs button.active,
 .tabs button:hover {
-  color: #126553;
-  border-color: #126553;
+  color: var(--accent, #116552);
+  border-color: var(--accent, #116552);
 }
 i {
   padding: 1px 8px;

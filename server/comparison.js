@@ -1,3 +1,19 @@
+import { extractText } from "unpdf";
+
+export async function extractPdfText(base64) {
+  const buf = Buffer.from(base64, "base64");
+  if (!buf.length || buf.length > 524288 || !buf.subarray(0, 5).equals(Buffer.from("%PDF-")))
+    return null;
+  try {
+    const { text } = await extractText(new Uint8Array(buf), {
+      mergePages: true,
+    });
+    return typeof text === "string" ? text.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
 // This assessment has a fixed brief format. Preserve the original lines as evidence.
 const rules = {
   "Entrance facade": [

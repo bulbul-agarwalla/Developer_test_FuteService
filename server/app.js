@@ -1,7 +1,7 @@
 import express from "express";
 import { randomBytes } from "node:crypto";
-import { matches } from "./database.js";
-import { parse, diff, compare } from "./comparison.js";
+import { matches, tenants } from "./database.js";
+import { parse, diff, compare, extractPdfText } from "./comparison.js";
 
 function check(condition, status, message) {
   if (!condition) throw Object.assign(Error(message), { status });
@@ -44,7 +44,7 @@ export function createApp(db, env, analyze = compare) {
       check(req.is("application/json"), 415, "JSON required");
     next();
   });
-  app.use(express.json({ limit: "32kb" }));
+  app.use(express.json({ limit: "1mb" }));
   app.get("/api/health", async (req, res) => {
     await db.get("SELECT 1 AS ok");
     res.json({
@@ -101,15 +101,18 @@ export function createApp(db, env, analyze = compare) {
     await db.run("DELETE FROM sessions WHERE token=?", [req.token]);
     res.clearCookie("desk").json({});
   });
-  app.get("/api/me", async (req, res) =>
+  app.get("/api/me", async (req, res) => {
+    const tenant = tenants.find((t) => t.id === req.user.org);
     res.json({
       user: req.user,
       source,
+      branding: tenant?.branding || { accent: "#116552", tagline: "" },
+      approval: tenant?.approval || { requireComment: true },
       projects: await db.all("SELECT id,name FROM projects WHERE org=?", [
         req.user.org,
       ]),
-    }),
-  );
+    });
+  });
   // Resolve the tenant boundary before every project read or mutation.
   app.use("/api/projects/:project", async (req, res, next) => {
     req.project = await db.get("SELECT * FROM projects WHERE id=? AND org=?", [
@@ -145,16 +148,23 @@ export function createApp(db, env, analyze = compare) {
   };
   const quota = limit(8);
   app.post(path + "/versions", designer, quota, async (req, res) => {
-    const { filename, content } = req.body;
+    const { filename, content: rawContent, pdfBase64 } = req.body;
     const p = req.project;
-    check(
-      typeof filename === "string" &&
-        /^[^/\\]{1,120}\.txt$/i.test(filename) &&
-        typeof content === "string" &&
-        Buffer.byteLength(content) <= 16384,
-      400,
-      "Choose a TXT file up to 16 KB.",
-    );
+    const isPdf = typeof filename === "string" && /^[^/\\]{1,120}\.pdf$/i.test(filename);
+    const isTxt = typeof filename === "string" && /^[^/\\]{1,120}\.txt$/i.test(filename);
+    check(isTxt || isPdf, 400, "Choose a TXT (up to 16 KB) or text-based PDF (up to 512 KB).");
+    let content = rawContent;
+    if (isPdf) {
+      check(typeof pdfBase64 === "string" && pdfBase64.length <= 720000, 400, "PDF file is missing or exceeds 512 KB.");
+      content = await extractPdfText(pdfBase64);
+      check(content && Buffer.byteLength(content) <= 16384, 400, "Could not extract valid text from PDF. Upload a text-based PDF or TXT.");
+    } else {
+      check(
+        typeof content === "string" && Buffer.byteLength(content) <= 16384,
+        400,
+        "Choose a TXT file up to 16 KB.",
+      );
+    }
     const after = parse(content, p.name);
     check(
       after,
@@ -236,14 +246,18 @@ export function createApp(db, env, analyze = compare) {
   });
   app.post(path + "/versions/:id/decision", async (req, res) => {
     check(req.user.role === "Reviewer", 403, "Reviewer access required.");
-    const { decision, comment } = req.body;
+    const tenant = tenants.find((t) => t.id === req.user.org);
+    const requireComment = tenant?.approval?.requireComment ?? true;
+    const { decision, comment = "" } = req.body;
     check(
       ["Approved", "Rejected"].includes(decision) &&
         typeof comment === "string" &&
-        comment.trim() &&
+        (!requireComment || comment.trim()) &&
         comment.length <= 500,
       400,
-      "Choose a decision and include a comment.",
+      requireComment
+        ? "Choose a decision and include a comment."
+        : "Choose a decision.",
     );
     await db.transaction(async (tx) => {
       const version = await tx.get(

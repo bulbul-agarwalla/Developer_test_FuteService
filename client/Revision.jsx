@@ -10,7 +10,7 @@ const date = (value) =>
     hour: "2-digit",
     minute: "2-digit",
   });
-export function Revision({ version: v, user, send, department }) {
+export function Revision({ version: v, user, approval, send, department }) {
   const [comment, setComment] = useState("");
   const pending = v.status === "Pending";
   const changes = v.changes?.filter(
@@ -109,7 +109,7 @@ export function Revision({ version: v, user, send, department }) {
             {["Approved", "Rejected"].map((decision) => (
               <button
                 key={decision}
-                disabled={!comment.trim()}
+                disabled={(approval?.requireComment ?? true) && !comment.trim()}
                 className={decision === "Approved" ? "primary" : "reject"}
                 onClick={() =>
                   send("/" + v.id + "/decision", () => ({ comment, decision }))

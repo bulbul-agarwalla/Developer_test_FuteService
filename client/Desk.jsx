@@ -13,9 +13,23 @@ import { Architecture } from "./Architecture";
 import { Brand } from "./Brand";
 import { Revision } from "./Revision";
 import { api } from "./api";
-function validateTxt(file, label) {
-  if (!file || file.size > 16384 || !file.name.toLowerCase().endsWith(".txt"))
-    throw Error("Choose a TXT file up to 16 KB for " + label + ".");
+async function readBriefFile(file, label) {
+  const name = file?.name?.toLowerCase() || "";
+  if (name.endsWith(".txt")) {
+    if (file.size > 16384)
+      throw Error("TXT file must be up to 16 KB for " + label + ".");
+    return { filename: file.name, content: await file.text() };
+  }
+  if (name.endsWith(".pdf")) {
+    if (file.size > 524288)
+      throw Error("PDF file must be up to 512 KB for " + label + ".");
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    let bin = "";
+    for (let i = 0; i < bytes.length; i += 8192)
+      bin += String.fromCharCode(...bytes.subarray(i, i + 8192));
+    return { filename: file.name, pdfBase64: btoa(bin) };
+  }
+  throw Error("Choose a TXT or text-based PDF for " + label + ".");
 }
 function UploadForm({ current, upload }) {
   const [baseline, setBaseline] = useState();
@@ -28,24 +42,12 @@ function UploadForm({ current, upload }) {
         upload(async () => {
           const items = [];
           if (!current) {
-            validateTxt(baseline, "the baseline brief");
-            items.push({
-              filename: baseline.name,
-              content: await baseline.text(),
-            });
+            items.push(await readBriefFile(baseline, "the baseline brief"));
             if (updated) {
-              validateTxt(updated, "the updated version");
-              items.push({
-                filename: updated.name,
-                content: await updated.text(),
-              });
+              items.push(await readBriefFile(updated, "the updated version"));
             }
           } else {
-            validateTxt(updated, "the updated version");
-            items.push({
-              filename: updated.name,
-              content: await updated.text(),
-            });
+            items.push(await readBriefFile(updated, "the updated version"));
           }
           return items;
         });
@@ -53,7 +55,7 @@ function UploadForm({ current, upload }) {
     >
       <h2>Upload brief for comparison</h2>
       <p>
-        Use the project TXT template, up to 16 KB each.{" "}
+        Use a TXT (up to 16 KB) or text-based PDF (up to 512 KB).{" "}
         {current
           ? "Your new file will be compared against the current baseline."
           : "Upload the baseline first, or pick both files to compare in one step."}
@@ -80,7 +82,7 @@ function UploadForm({ current, upload }) {
                 id="baseline-file"
                 type="file"
                 required
-                accept=".txt"
+                accept=".txt,.pdf"
                 onChange={(e) => setBaseline(e.target.files[0])}
               />
               <p>Stored as v1 reference outside the approved feed.</p>
@@ -96,7 +98,7 @@ function UploadForm({ current, upload }) {
             id="updated-file"
             type="file"
             required={Boolean(current)}
-            accept=".txt"
+            accept=".txt,.pdf"
             onChange={(e) => setUpdated(e.target.files[0])}
           />
           <p>
@@ -117,7 +119,10 @@ function UploadForm({ current, upload }) {
     </form>
   );
 }
-export function Desk({ session: { projects, user, source }, exit }) {
+export function Desk({
+  session: { projects, user, source, branding, approval },
+  exit,
+}) {
   const [project, setProject] = useState(projects[0]);
   const department = ["Marketing", "Sales"].includes(user.role);
   const [tab, select] = useState(department ? "Approved" : "Review");
@@ -143,6 +148,12 @@ export function Desk({ session: { projects, user, source }, exit }) {
   async function refresh() {
     setData(await api(path));
   }
+  useEffect(() => {
+    document.documentElement.style.setProperty(
+      "--accent",
+      branding?.accent || "#116552",
+    );
+  }, [branding]);
   useEffect(() => {
     run(refresh);
   }, [project]);
@@ -214,6 +225,7 @@ export function Desk({ session: { projects, user, source }, exit }) {
             <div>
               <small>
                 {user.name.toUpperCase()} &nbsp; / &nbsp; PROJECT {project.id}
+                {branding?.tagline ? " · " + branding.tagline.toUpperCase() : ""}
               </small>
               <h1>{project.name}</h1>
             </div>
@@ -274,6 +286,7 @@ export function Desk({ session: { projects, user, source }, exit }) {
                 key={v.id}
                 version={v}
                 user={user}
+                approval={approval}
                 send={send}
                 department={tab === "Alerts"}
               />

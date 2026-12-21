@@ -101,7 +101,11 @@ export function validate(expected, changes) {
 }
 export async function compare(expected, oldText, newText, env) {
   if (!env.OPENAI_API_KEY) return expected;
-  const response = await fetch("https://api.openai.com/v1/chat/completions", {
+  const baseUrl = (env.OPENAI_BASE_URL || "https://api.openai.com/v1").replace(
+    /\/+$/,
+    "",
+  );
+  const response = await fetch(baseUrl + "/chat/completions", {
     method: "POST",
     signal: AbortSignal.timeout(20000),
     headers: {

@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { ArrowRight, ArrowLeftRight } from "lucide-react";
+import { ArrowRight, ArrowLeftRight, ChevronDown } from "lucide-react";
 const date = (value) =>
   new Date(value.replace(" ", "T") + "Z").toLocaleString("en-GB", {
     day: "numeric",
@@ -49,27 +49,47 @@ export function Revision({ version: v, user, send, department }) {
             {changes.length} {changes.length === 1 ? "change" : "changes"} ·{" "}
             {v.source}
           </h3>
-          {changes.map((c) => (
-            <section className="change" key={c.field}>
-              <div className="row">
-                <b>{c.field}</b>
-                <em>{c.department} · inferred</em>
-              </div>
-              <div className="values">
-                <del>{c.oldValue}</del>
-                <ArrowRight />
-                <strong>{c.newValue}</strong>
-              </div>
-              <p>Suggested action · {c.action}</p>
-              <details>
-                <summary>View evidence</summary>
-                <pre>
-                  v{v.baseNumber} &nbsp;{c.oldEvidence}
-                  {"\n"}v{v.number} &nbsp;{c.newEvidence}
-                </pre>
+          <div className="change-list">
+            {changes.map((c) => (
+              <details className="change-item" key={c.field}>
+                <summary className="change-summary">
+                  <div className="change-title">
+                    <b>{c.field}</b>
+                    <span className="change-preview">
+                      <del>{c.oldValue}</del>
+                      <ArrowRight />
+                      <strong>{c.newValue}</strong>
+                    </span>
+                  </div>
+                  <div className="change-meta">
+                    <span className={"badge " + c.department}>
+                      {c.department}
+                    </span>
+                    <span className="badge muted">Inferred</span>
+                    <ChevronDown className="chevron" />
+                  </div>
+                </summary>
+                <div className="change-body">
+                  <div className="diff-grid">
+                    <div className="diff-col before">
+                      <small>PREVIOUS · v{v.baseNumber}</small>
+                      <div className="diff-val">{c.oldValue}</div>
+                      <pre>{c.oldEvidence}</pre>
+                    </div>
+                    <div className="diff-col after">
+                      <small>UPDATED · v{v.number}</small>
+                      <div className="diff-val">{c.newValue}</div>
+                      <pre>{c.newEvidence}</pre>
+                    </div>
+                  </div>
+                  <div className="action-row">
+                    <small>SUGGESTED ACTION</small>
+                    <p>{c.action}</p>
+                  </div>
+                </div>
               </details>
-            </section>
-          ))}
+            ))}
+          </div>
         </>
       )}
       {pending && changes && user.role === "Reviewer" && (

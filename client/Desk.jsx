@@ -13,38 +13,106 @@ import { Architecture } from "./Architecture";
 import { Brand } from "./Brand";
 import { Revision } from "./Revision";
 import { api } from "./api";
-function UploadForm({ send }) {
-  const [file, setFile] = useState();
+function validateTxt(file, label) {
+  if (!file || file.size > 16384 || !file.name.toLowerCase().endsWith(".txt"))
+    throw Error("Choose a TXT file up to 16 KB for " + label + ".");
+}
+function UploadForm({ current, upload }) {
+  const [baseline, setBaseline] = useState();
+  const [updated, setUpdated] = useState();
   return (
     <form
       className="panel"
       onSubmit={(e) => {
         e.preventDefault();
-        send("", async () => {
-          if (
-            !file ||
-            file.size > 16384 ||
-            !file.name.toLowerCase().endsWith(".txt")
-          )
-            throw Error("Choose a TXT file up to 16 KB.");
-          return { filename: file.name, content: await file.text() };
+        upload(async () => {
+          const items = [];
+          if (!current) {
+            validateTxt(baseline, "the baseline brief");
+            items.push({
+              filename: baseline.name,
+              content: await baseline.text(),
+            });
+            if (updated) {
+              validateTxt(updated, "the updated version");
+              items.push({
+                filename: updated.name,
+                content: await updated.text(),
+              });
+            }
+          } else {
+            validateTxt(updated, "the updated version");
+            items.push({
+              filename: updated.name,
+              content: await updated.text(),
+            });
+          }
+          return items;
         });
       }}
     >
-      <h2>Upload brief</h2>
+      <h2>Upload brief for comparison</h2>
       <p>
-        Use the project TXT template, up to 16 KB. The first file establishes
-        the baseline. Later uploads run a comparison automatically.
+        Use the project TXT template, up to 16 KB each.{" "}
+        {current
+          ? "Your new file will be compared against the current baseline."
+          : "Upload the baseline first, or pick both files to compare in one step."}
       </p>
-      <input
-        type="file"
-        required
-        accept=".txt"
-        onChange={(e) => setFile(e.target.files[0])}
-      />
+      <div className="upload-grid">
+        <div className="upload-box">
+          <small>1 · BASELINE BRIEF</small>
+          {current ? (
+            <>
+              <h3>
+                <FileText /> v{current.number} · {current.filename}
+              </h3>
+              <p>
+                Status: <strong>{current.status}</strong>. All new uploads are
+                compared against this version.
+              </p>
+            </>
+          ) : (
+            <>
+              <label htmlFor="baseline-file">
+                Baseline file (first version)
+              </label>
+              <input
+                id="baseline-file"
+                type="file"
+                required
+                accept=".txt"
+                onChange={(e) => setBaseline(e.target.files[0])}
+              />
+              <p>Stored as v1 reference outside the approved feed.</p>
+            </>
+          )}
+        </div>
+        <div className="upload-box">
+          <small>2 · UPDATED VERSION</small>
+          <label htmlFor="updated-file">
+            Updated brief {current ? "(required)" : "(optional now)"}
+          </label>
+          <input
+            id="updated-file"
+            type="file"
+            required={Boolean(current)}
+            accept=".txt"
+            onChange={(e) => setUpdated(e.target.files[0])}
+          />
+          <p>
+            {current
+              ? "Compared automatically against v" + current.number + "."
+              : "If selected, it uploads after the baseline and runs comparison automatically."}
+          </p>
+        </div>
+      </div>
       <button className="primary">
         <Upload />
-        Upload version
+        {current
+          ? "Upload & compare against v" + current.number
+          : updated
+            ? "Upload baseline & compare"
+            : "Upload baseline"}
       </button>
     </form>
   );
@@ -83,6 +151,19 @@ export function Desk({ session: { projects, user, source }, exit }) {
       await api(path + "/versions" + route, await getBody());
       await refresh();
       select(route.endsWith("decision") ? "History" : "Review");
+    });
+  }
+  function upload(getItems) {
+    run(async () => {
+      const items = await getItems();
+      try {
+        for (const body of items) {
+          await api(path + "/versions", body);
+        }
+      } finally {
+        await refresh();
+      }
+      select("Review");
     });
   }
   const pending = versions.filter((v) => v.status === "Pending");
@@ -186,7 +267,7 @@ export function Desk({ session: { projects, user, source }, exit }) {
           {error && <p role="alert">{error}</p>}
           {busy && <p role="status">Updating workspace…</p>}
           {tab === "Upload" ? (
-            <UploadForm send={send} />
+            <UploadForm current={current} upload={upload} />
           ) : list.length ? (
             list.map((v) => (
               <Revision
